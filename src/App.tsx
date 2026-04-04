@@ -10,13 +10,17 @@ export default function App() {
   const [loading, setLoading] = useState(false);
 
   const handleTailor = async () => {
-    if (!jd.trim()) return alert('Please paste a job description first.');
+    if (!jd.trim()) {
+      alert('Please paste a job description first.');
+      return;
+    }
+
     setLoading(true);
     try {
       const tailored = await tailorResume(resume, jd);
       setResume(tailored);
     } catch (e: any) {
-      alert('Error: ' + e.message);
+      alert('Error: ' + (e?.message || 'Failed to tailor resume'));
     } finally {
       setLoading(false);
     }
@@ -26,6 +30,7 @@ export default function App() {
     const { default: html2pdf } = await import('html2pdf.js');
     const element = document.getElementById('resume-page');
     if (!element) return;
+
     html2pdf()
       .set({
         margin: 0,
@@ -48,11 +53,10 @@ export default function App() {
       .save();
   };
 
-  // Helper — editable span that syncs back to state on blur
   const E = ({
     value,
     onSave,
-    className,
+    className = '',
     block = false,
   }: {
     value: string;
@@ -61,287 +65,291 @@ export default function App() {
     block?: boolean;
   }) => {
     const Tag = block ? 'div' : 'span';
+
     return (
       <Tag
         contentEditable
         suppressContentEditableWarning
-        className={`${className ?? ''} editable`}
+        className={`editable ${className}`.trim()}
         onBlur={(e) => onSave(e.currentTarget.textContent ?? '')}
-        dangerouslySetInnerHTML={{ __html: value }}
-      />
+      >
+        {value}
+      </Tag>
     );
   };
 
-  const updateJob = (i: number, key: keyof ResumeData['jobs'][0], val: any) => {
+  const updateJob = (
+    idx: number,
+    key: 'org' | 'date' | 'title' | 'location',
+    value: string
+  ) => {
     const jobs = [...resume.jobs];
-    jobs[i] = { ...jobs[i], [key]: val };
+    jobs[idx] = { ...jobs[idx], [key]: value };
     setResume({ ...resume, jobs });
   };
 
-  const updateBullet = (jobIdx: number, bulletIdx: number, val: string) => {
+  const updateBullet = (jobIdx: number, bulletIdx: number, value: string) => {
     const jobs = [...resume.jobs];
-    jobs[jobIdx].bullets[bulletIdx] = val;
+    jobs[jobIdx] = {
+      ...jobs[jobIdx],
+      bullets: jobs[jobIdx].bullets.map((b, i) => (i === bulletIdx ? value : b)),
+    };
     setResume({ ...resume, jobs });
   };
 
-  const updateProject = (i: number, key: 'title' | 'description', val: string) => {
-    const projects = [...resume.projects];
-    projects[i] = { ...projects[i], [key]: val };
-    setResume({ ...resume, projects });
+  const updateSkill = (
+    group: keyof ResumeData['skills'],
+    idx: number,
+    value: string
+  ) => {
+    const skills = {
+      ...resume.skills,
+      [group]: resume.skills[group].map((item, i) => (i === idx ? value : item)),
+    };
+    setResume({ ...resume, skills });
   };
 
-  const updateEdu = (i: number, key: keyof ResumeData['education'][0], val: string) => {
+  const updateEducation = (
+    idx: number,
+    key: 'school' | 'degree' | 'date' | 'gpa',
+    value: string
+  ) => {
     const education = [...resume.education];
-    education[i] = { ...education[i], [key]: val };
+    education[idx] = { ...education[idx], [key]: value };
     setResume({ ...resume, education });
+  };
+
+  const updateAchievement = (idx: number, value: string) => {
+    const achievements = resume.achievements.map((item, i) =>
+      i === idx ? value : item
+    );
+    setResume({ ...resume, achievements });
   };
 
   return (
     <div className="app-shell">
-      {/* ── CONTROL PANEL ── */}
       <div className="control-panel">
         <div className="control-inner">
           <h2>✨ Resume Tailor</h2>
           <p className="hint">
-            Paste a job description and click Tailor to auto-optimise Keerthi's resume for ATS.
+            Paste a job description and click Tailor to update the resume.
           </p>
           <p className="hint" style={{ color: '#89dceb' }}>
             💡 Click any text in the preview to edit it directly.
           </p>
+
           <textarea
             className="jd-box"
             placeholder="Paste job description here..."
             value={jd}
             onChange={(e) => setJd(e.target.value)}
-            rows={14}
+            rows={16}
           />
+
           <button className="btn-tailor" onClick={handleTailor} disabled={loading}>
             {loading ? '⏳ Tailoring...' : '🎯 Tailor Resume'}
           </button>
+
           <button className="btn-reset" onClick={() => setResume(defaultResume)}>
             ↺ Reset to Default
           </button>
+
           <hr />
+
           <button className="btn-download" onClick={handleDownload}>
             ⬇ Download PDF
           </button>
-          <p className="hint">Downloads as one continuous single-page PDF.</p>
+
+          <p className="hint">
+            Downloads as one continuous PDF matching the preview.
+          </p>
         </div>
       </div>
 
-      {/* ── RESUME PREVIEW ── */}
       <div className="preview-area">
         <div className="page" id="resume-page">
-
-          {/* HEADER */}
           <div className="header">
-            <div>
+            <h1>
               <E
                 value={resume.name}
                 onSave={(v) => setResume({ ...resume, name: v })}
-                className="header-name"
-                block
               />
+            </h1>
+
+            <div className="contact">
               <E
-                value={resume.title}
-                onSave={(v) => setResume({ ...resume, title: v })}
-                className="header-title"
-                block
+                value={resume.phone}
+                onSave={(v) => setResume({ ...resume, phone: v })}
               />
-            </div>
-            <div className="contact-block">
-              <E value={resume.phone} onSave={(v) => setResume({ ...resume, phone: v })} block />
-              <E value={resume.email} onSave={(v) => setResume({ ...resume, email: v })} block />
-              <E value={resume.linkedin} onSave={(v) => setResume({ ...resume, linkedin: v })} block />
-              <E value={resume.location} onSave={(v) => setResume({ ...resume, location: v })} block />
+              <span>|</span>
+              <E
+                value={resume.email}
+                onSave={(v) => setResume({ ...resume, email: v })}
+              />
+              <span>|</span>
+              <E
+                value={resume.linkedin}
+                onSave={(v) => setResume({ ...resume, linkedin: v })}
+              />
+              <span>|</span>
+              <E
+                value={resume.location}
+                onSave={(v) => setResume({ ...resume, location: v })}
+              />
             </div>
           </div>
 
-          {/* BODY GRID */}
-          <div className="body-grid">
+          <hr className="divider" />
 
-            {/* MAIN COLUMN */}
-            <div className="main">
+          <section className="summary">
+            <h2>Professional Summary</h2>
+            <E
+              value={resume.summary}
+              onSave={(v) => setResume({ ...resume, summary: v })}
+              block
+            />
+          </section>
 
-              {/* SUMMARY */}
-              <div className="section">
-                <div className="section-title">Professional Summary</div>
-                <E
-                  value={resume.summary}
-                  onSave={(v) => setResume({ ...resume, summary: v })}
-                  className="summary-text"
-                  block
-                />
-              </div>
+          <section>
+            <h2>Work Experience</h2>
 
-              {/* EXPERIENCE */}
-              <div className="section">
-                <div className="section-title">Work Experience</div>
-                {resume.jobs.map((job, i) => (
-                  <div key={i} className="job">
-                    <div className="job-header">
-                      <E
-                        value={job.company}
-                        onSave={(v) => updateJob(i, 'company', v)}
-                        className="job-company"
-                      />
-                      <E
-                        value={job.date}
-                        onSave={(v) => updateJob(i, 'date', v)}
-                        className="job-date"
-                      />
-                    </div>
-                    <E
-                      value={job.role}
-                      onSave={(v) => updateJob(i, 'role', v)}
-                      className="job-role"
-                      block
-                    />
-                    <E
-                      value={job.location}
-                      onSave={(v) => updateJob(i, 'location', v)}
-                      className="job-loc"
-                      block
-                    />
-                    <ul className="bullets">
-                      {job.bullets.map((b, j) => (
-                        <li key={j}>
-                          <E
-                            value={b}
-                            onSave={(v) => updateBullet(i, j, v)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
+            {resume.jobs.map((job, i) => (
+              <div className="entry" key={i}>
+                <div className="entry-header">
+                  <E
+                    value={job.org}
+                    onSave={(v) => updateJob(i, 'org', v)}
+                    className="org"
+                  />
+                  <E
+                    value={job.date}
+                    onSave={(v) => updateJob(i, 'date', v)}
+                    className="date"
+                  />
+                </div>
 
-              {/* PROJECTS */}
-              <div className="section">
-                <div className="section-title">Key Projects & Contributions</div>
-                <ul className="bullets">
-                  {resume.projects.map((p, i) => (
-                    <li key={i}>
+                <div className="entry-sub">
+                  <E
+                    value={job.title}
+                    onSave={(v) => updateJob(i, 'title', v)}
+                  />
+                  <E
+                    value={job.location}
+                    onSave={(v) => updateJob(i, 'location', v)}
+                    className="loc"
+                  />
+                </div>
+
+                <ul>
+                  {job.bullets.map((bullet, j) => (
+                    <li key={j}>
                       <E
-                        value={p.title}
-                        onSave={(v) => updateProject(i, 'title', v)}
-                        className="project-title"
-                      />
-                      {': '}
-                      <E
-                        value={p.description}
-                        onSave={(v) => updateProject(i, 'description', v)}
+                        value={bullet}
+                        onSave={(v) => updateBullet(i, j, v)}
+                        block
                       />
                     </li>
                   ))}
                 </ul>
               </div>
+            ))}
+          </section>
 
+          <section>
+            <h2>Technical Skills</h2>
+
+            <div className="skill-row">
+              <strong>Analytics &amp; Visualization:</strong>{' '}
+              {resume.skills.analytics.map((skill, i) => (
+                <React.Fragment key={i}>
+                  <E
+                    value={skill}
+                    onSave={(v) => updateSkill('analytics', i, v)}
+                  />
+                  {i < resume.skills.analytics.length - 1 ? ', ' : ''}
+                </React.Fragment>
+              ))}
             </div>
 
-            {/* SIDEBAR */}
-            <div className="sidebar">
-
-              {/* SKILLS — tags are individually editable */}
-              <div className="section">
-                <div className="section-title">Technical Skills</div>
-                {resume.skillGroups.map((g, i) => (
-                  <div key={i} className="skill-group">
-                    <E
-                      value={g.category}
-                      onSave={(v) => {
-                        const skillGroups = [...resume.skillGroups];
-                        skillGroups[i] = { ...skillGroups[i], category: v };
-                        setResume({ ...resume, skillGroups });
-                      }}
-                      className="skill-category"
-                      block
-                    />
-                    <div className="skill-tags">
-                      {g.tags.map((t, j) => (
-                        <E
-                          key={j}
-                          value={t}
-                          onSave={(v) => {
-                            const skillGroups = [...resume.skillGroups];
-                            skillGroups[i].tags[j] = v;
-                            setResume({ ...resume, skillGroups });
-                          }}
-                          className="tag"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* EDUCATION */}
-              <div className="section">
-                <div className="section-title">Education</div>
-                {resume.education.map((e, i) => (
-                  <div key={i} className="edu-item">
-                    <E
-                      value={e.degree}
-                      onSave={(v) => updateEdu(i, 'degree', v)}
-                      className="edu-degree"
-                      block
-                    />
-                    <E
-                      value={e.school}
-                      onSave={(v) => updateEdu(i, 'school', v)}
-                      className="edu-school"
-                      block
-                    />
-                    <E
-                      value={e.meta}
-                      onSave={(v) => updateEdu(i, 'meta', v)}
-                      className="edu-meta"
-                      block
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {/* ACHIEVEMENTS */}
-              <div className="section">
-                <div className="section-title">Achievements</div>
-                {resume.achievements.map((a, i) => (
+            <div className="skill-row">
+              <strong>Governance &amp; Pipelines:</strong>{' '}
+              {resume.skills.governance.map((skill, i) => (
+                <React.Fragment key={i}>
                   <E
-                    key={i}
-                    value={a}
-                    onSave={(v) => {
-                      const achievements = [...resume.achievements];
-                      achievements[i] = v;
-                      setResume({ ...resume, achievements });
-                    }}
-                    className="ach-item"
-                    block
+                    value={skill}
+                    onSave={(v) => updateSkill('governance', i, v)}
                   />
-                ))}
-              </div>
+                  {i < resume.skills.governance.length - 1 ? ', ' : ''}
+                </React.Fragment>
+              ))}
+            </div>
 
-              {/* LANGUAGES */}
-              <div className="section">
-                <div className="section-title">Languages</div>
-                <div className="lang-list">
-                  {resume.languages.map((l, i) => (
+            <div className="skill-row">
+              <strong>Soft Skills:</strong>{' '}
+              {resume.skills.soft.map((skill, i) => (
+                <React.Fragment key={i}>
+                  <E
+                    value={skill}
+                    onSave={(v) => updateSkill('soft', i, v)}
+                  />
+                  {i < resume.skills.soft.length - 1 ? ', ' : ''}
+                </React.Fragment>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h2>Education</h2>
+
+            {resume.education.map((edu, i) => (
+              <div key={i}>
+                <div className="edu-header">
+                  <span className="school">
                     <E
-                      key={i}
-                      value={l}
+                      value={`${edu.school} — ${edu.degree}`}
                       onSave={(v) => {
-                        const languages = [...resume.languages];
-                        languages[i] = v;
-                        setResume({ ...resume, languages });
+                        const parts = v.split('—');
+                        const school = parts[0]?.trim() ?? edu.school;
+                        const degree =
+                          parts.slice(1).join('—').trim() || edu.degree;
+                        updateEducation(i, 'school', school);
+                        updateEducation(i, 'degree', degree);
                       }}
-                      className="lang-pill"
                     />
-                  ))}
+                  </span>
+
+                  <E
+                    value={edu.date}
+                    onSave={(v) => updateEducation(i, 'date', v)}
+                    className="date"
+                  />
+                </div>
+
+                <div className="edu-sub">
+                  <E
+                    value={edu.gpa}
+                    onSave={(v) => updateEducation(i, 'gpa', v)}
+                  />
                 </div>
               </div>
+            ))}
+          </section>
 
-            </div>
-          </div>
+          <section>
+            <h2>Achievements</h2>
+
+            <ul>
+              {resume.achievements.map((achievement, i) => (
+                <li key={i}>
+                  <E
+                    value={achievement}
+                    onSave={(v) => updateAchievement(i, v)}
+                    block
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
     </div>
